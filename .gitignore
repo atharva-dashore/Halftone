@@ -1,0 +1,26 @@
+# dependencies
+/node_modules
+
+# next.js
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+
+# testing
+/coverage
+/test-results/
+/playwright-report/
+
+# env
+.env*
+
+# os / editor
+.DS_Store
+Thumbs.db
+.vscode/
+
+# impeccable runtime folders (briefs and config stay committed)
+.impeccable/questions/
+.impeccable/mocks/
+.impeccable/review/
