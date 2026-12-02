@@ -1,3 +1,4 @@
+
 # Halftone Studio
 
 A browser-based studio for turning photographs into halftone artwork. Live dot patterns, presets, a before/after compare and high-resolution PNG/JPEG export. Everything runs on your device, so images are never uploaded.
@@ -49,3 +50,7 @@ Slider labels can be dragged to scrub (hold Shift for fine control). Click a val
 ## Credits
 
 Sample photos from Unsplash. See `public/samples/CREDITS.md`.
+
+# Halftone
+An app that converts pictures into haltone images
+
