@@ -82,9 +82,6 @@ npm run dev        # http://localhost:3000
 | `npm run typecheck` | TypeScript check |
 | `npm run check` | Type check, tests and build together |
 
-## Deploying
-
-The build is a plain static site, so it can be hosted anywhere. On Vercel, import the repository and deploy; no settings or environment variables are needed. If you use a custom domain, set `NEXT_PUBLIC_SITE_URL` (for example `https://halftone.example.com`) so link previews and the sitemap use it.
 
 ## Keyboard shortcuts
 
