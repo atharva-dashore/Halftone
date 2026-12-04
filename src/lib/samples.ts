@@ -1,39 +1,25 @@
 export type Sample = {
   id: string;
-  file: string;
   label: string;
   author: string;
-  sourceUrl: string;
+  /** Full-size photo, loaded when the sample is opened. */
+  file: string;
+  /** 640px copy for the contact sheet on the start screen. */
+  thumb: string;
 };
 
-/** Freely licensed photos from Unsplash (via Lorem Picsum). Credits also in public/samples/CREDITS.md. */
+const sample = (id: string, label: string, author: string): Sample => ({
+  id,
+  label,
+  author,
+  file: `/samples/${id}.jpg`,
+  thumb: `/samples/thumbs/${id}.jpg`,
+});
+
+/** Freely licensed photos from Unsplash (via Lorem Picsum). Sources in public/samples/CREDITS.md. */
 export const SAMPLES: readonly Sample[] = [
-  {
-    id: "portrait",
-    file: "/samples/portrait.jpg",
-    label: "Portrait",
-    author: "Roksolana Zasiadko",
-    sourceUrl: "https://unsplash.com/photos/LyeduBb2Auk",
-  },
-  {
-    id: "lioness",
-    file: "/samples/lioness.jpg",
-    label: "Lioness",
-    author: "Samuel Scrimshaw",
-    sourceUrl: "https://unsplash.com/photos/sseiVD2XsOk",
-  },
-  {
-    id: "alley",
-    file: "/samples/alley.jpg",
-    label: "Brick alley",
-    author: "sergee bee",
-    sourceUrl: "https://unsplash.com/photos/bIQiMWxX_WU",
-  },
-  {
-    id: "strawberries",
-    file: "/samples/strawberries.jpg",
-    label: "Strawberries",
-    author: "veeterzy",
-    sourceUrl: "https://unsplash.com/photos/OJJIaFZOeX4",
-  },
+  sample("portrait", "Portrait", "Roksolana Zasiadko"),
+  sample("lioness", "Lioness", "Samuel Scrimshaw"),
+  sample("alley", "Brick alley", "sergee bee"),
+  sample("strawberries", "Strawberries", "veeterzy"),
 ];

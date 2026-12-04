@@ -1,31 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { HalftoneRenderer } from "@/engine/renderer";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useStudio } from "@/state/store";
-import { prefersReducedMotion } from "@/lib/platform";
+import { listen, pixelRatio, prefersReducedMotion } from "@/lib/platform";
+import { useElementSize } from "@/lib/hooks";
+import { canPan, layoutImage, visibleCenter, zoomAround, type ImageRect, type Viewport } from "./layout";
+import { useRenderer } from "./useRenderer";
 import { CropMarks } from "./CropMarks";
 import { CompareHandle } from "./CompareHandle";
 import { ZoomPill } from "./ZoomPill";
 
-/** Room around a fitted image for the crop marks. */
-const PAD = 52;
-/** Extra room at the bottom for the zoom pill. */
-const PAD_BOTTOM = 36;
 const DEVELOP_MS = 650;
-const MIN_ZOOM = 0.02;
-const MAX_ZOOM = 8;
-
-export type ImageRect = { x: number; y: number; w: number; h: number; scale: number; fitScale: number };
+const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
 
 export function CanvasView() {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const rendererRef = useRef<HalftoneRenderer | null>(null);
   const frame = useRef(0);
   const develop = useRef(1);
-  const [size, setSize] = useState({ w: 0, h: 0 });
-  const [failed, setFailed] = useState<string | null>(null);
+  const size = useElementSize(containerRef);
 
   const image = useStudio((s) => s.image);
   const imageVersion = useStudio((s) => s.imageVersion);
@@ -36,96 +29,49 @@ export function CanvasView() {
   const peek = useStudio((s) => s.peek);
   const sheetCover = useStudio((s) => s.sheetCover);
 
-  // How much of this container the open mobile sheet hides.
-  const coveredBottom = useMemo(() => {
+  // The container, minus whatever the open phone sheet hides of it.
+  const view = useMemo<Viewport>(() => {
     const el = containerRef.current;
-    if (!sheetCover || !el) return 0;
-    const below = window.innerHeight - el.getBoundingClientRect().bottom;
-    return Math.max(0, Math.min(size.h * 0.7, sheetCover - below));
+    const below = el ? window.innerHeight - el.getBoundingClientRect().bottom : 0;
+    const coveredBottom = sheetCover && el ? Math.max(0, Math.min(size.h * 0.7, sheetCover - below)) : 0;
+    return { w: size.w, h: size.h, coveredBottom };
   }, [sheetCover, size]);
 
-  // Where the image sits, in CSS px of the container.
-  const rect = useMemo<ImageRect | null>(() => {
-    if (!image || size.w === 0) return null;
-    const pad = size.w < 640 ? 36 : PAD; // tighter on phones; still clears the crop marks
-    const availH = size.h - coveredBottom;
-    const bottomPad = coveredBottom ? 0 : PAD_BOTTOM; // the zoom pill sits under an open sheet
-    const fitScale = Math.max(
-      MIN_ZOOM,
-      Math.min((size.w - pad * 2) / image.width, (availH - pad * 2 - bottomPad) / image.height),
-    );
-    const scale = zoom === "fit" ? fitScale : zoom;
-    const w = image.width * scale;
-    const h = image.height * scale;
-    return {
-      x: (size.w - w) / 2 + pan.x,
-      y: (availH - bottomPad - h) / 2 + pan.y,
-      w,
-      h,
-      scale,
-      fitScale,
-    };
-  }, [image, size, zoom, pan, coveredBottom]);
+  const rect = useMemo<ImageRect | null>(
+    () => (image && view.w ? layoutImage(view, image, zoom, pan) : null),
+    [image, view, zoom, pan],
+  );
 
-  const rectRef = useRef(rect);
-  rectRef.current = rect;
-  const viewRef = useRef({ compare, split, peek });
-  viewRef.current = { compare, split, peek };
+  // After a lost GPU context comes back, re-upload the photo and redraw.
+  const { rendererRef, supported } = useRenderer(canvasRef, (r) => {
+    const img = useStudio.getState().image;
+    if (img) r.setSource(img.bitmap, img.width, img.height);
+    draw();
+  });
+
+  // The draw callback reads the latest layout through refs, so it never needs recreating.
+  const latest = useRef({ rect, compare, split, peek });
+  latest.current = { rect, compare, split, peek };
 
   const draw = useCallback(() => {
     cancelAnimationFrame(frame.current);
     frame.current = requestAnimationFrame(() => {
       const r = rendererRef.current;
-      const box = rectRef.current;
+      const { rect: box, compare: cmp, split: sp, peek: pk } = latest.current;
       if (!r || !box) return;
       const dpr = r.canvas.width / Math.max(1, r.canvas.clientWidth || 1);
-      const { compare: cmp, split: sp, peek: pk } = viewRef.current;
-      const splitPx = pk ? r.canvas.width + 1 : cmp ? (box.x + sp * box.w) * dpr : -1;
       r.draw({
         settings: useStudio.getState().settings,
         view: { offsetX: box.x * dpr, offsetY: box.y * dpr, scale: box.scale * dpr },
-        split: splitPx,
+        split: pk ? r.canvas.width + 1 : cmp ? (box.x + sp * box.w) * dpr : -1,
         develop: develop.current,
       });
     });
-  }, []);
+  }, [rendererRef]);
 
-  // Create the renderer once.
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    try {
-      const r = new HalftoneRenderer(canvas);
-      r.onRestore = () => {
-        const img = useStudio.getState().image;
-        if (img) r.setSource(img.bitmap, img.width, img.height);
-        draw();
-      };
-      rendererRef.current = r;
-    } catch {
-      setFailed("Your browser doesn't support WebGL2, which Halftone Studio needs to render. Try a recent version of Chrome, Edge, Firefox or Safari.");
-    }
-    return () => {
-      cancelAnimationFrame(frame.current);
-      rendererRef.current?.dispose();
-      rendererRef.current = null;
-    };
-  }, [draw]);
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
-  // Track the container size.
-  useLayoutEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(([entry]) => {
-      if (!entry) return;
-      const { width, height } = entry.contentRect;
-      setSize({ w: Math.round(width), h: Math.round(height) });
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  // Upload a new image and let it develop.
+  // Upload a new image and let it develop, like a print in the tray.
   useEffect(() => {
     const r = rendererRef.current;
     if (!r || !image) return;
@@ -139,7 +85,7 @@ export function CanvasView() {
     let raf = 0;
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / DEVELOP_MS);
-      develop.current = 1 - Math.pow(1 - t, 3); // ease-out cubic
+      develop.current = easeOutCubic(t);
       draw();
       if (t < 1) raf = requestAnimationFrame(tick);
     };
@@ -149,15 +95,15 @@ export function CanvasView() {
       cancelAnimationFrame(raf);
       develop.current = 1;
     };
-  }, [image, imageVersion, draw]);
+  }, [image, imageVersion, draw, rendererRef]);
 
   // Resize the drawing buffer and redraw when the layout or compare state changes.
   useEffect(() => {
     const r = rendererRef.current;
-    if (!r || size.w === 0) return;
-    r.resize(size.w, size.h, Math.min(window.devicePixelRatio || 1, 2));
+    if (!r || !size.w) return;
+    r.resize(size.w, size.h, pixelRatio());
     draw();
-  }, [size, rect, compare, split, peek, draw]);
+  }, [size, rect, compare, split, peek, draw, rendererRef]);
 
   // Settings changes redraw directly, outside React rendering.
   useEffect(() => useStudio.subscribe((s, prev) => s.settings !== prev.settings && draw()), [draw]);
@@ -169,84 +115,89 @@ export function CanvasView() {
 
   // --- Pan and zoom -------------------------------------------------------------------
 
-  const setZoomAt = useCallback(
+  const zoomAt = useCallback(
     (nextScale: number, cx: number, cy: number) => {
-      const box = rectRef.current;
+      const box = latest.current.rect;
       if (!box || !image) return;
-      const s = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextScale));
-      const ix = (cx - box.x) / box.scale;
-      const iy = (cy - box.y) / box.scale;
-      const nx = cx - ix * s;
-      const ny = cy - iy * s;
+      const next = zoomAround(view, image, box, nextScale, cx, cy);
       const st = useStudio.getState();
-      st.setZoom(s);
-      st.setPan({ x: nx - (size.w - image.width * s) / 2, y: ny - (size.h - PAD_BOTTOM - image.height * s) / 2 });
+      st.setZoom(next.zoom);
+      st.setPan(next.pan);
     },
-    [image, size],
+    [image, view],
   );
 
+  const pannable = !!rect && canPan(view, rect);
+
+  // Pinch / ctrl+wheel zooms around the cursor; plain wheel pans when the image overflows.
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      const box = rectRef.current;
-      if (!box) return;
-      e.preventDefault();
-      if (e.ctrlKey || e.metaKey) {
-        const b = el.getBoundingClientRect();
-        setZoomAt(box.scale * Math.exp(-e.deltaY * 0.0025 * (e.deltaMode === 1 ? 16 : 1)), e.clientX - b.left, e.clientY - b.top);
-      } else if (box.w > size.w - PAD || box.h > size.h - PAD) {
-        const p = useStudio.getState().pan;
-        useStudio.getState().setPan({ x: p.x - e.deltaX, y: p.y - e.deltaY });
-        if (useStudio.getState().zoom === "fit") useStudio.getState().setZoom(box.scale);
-      }
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, [setZoomAt, size]);
+    return listen(
+      el,
+      {
+        wheel: (e) => {
+          const box = latest.current.rect;
+          if (!box) return;
+          e.preventDefault();
+          const st = useStudio.getState();
+          if (e.ctrlKey || e.metaKey) {
+            const b = el.getBoundingClientRect();
+            const delta = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+            zoomAt(box.scale * Math.exp(-delta * 0.0025), e.clientX - b.left, e.clientY - b.top);
+          } else if (canPan(view, box)) {
+            st.setPan({ x: st.pan.x - e.deltaX, y: st.pan.y - e.deltaY });
+            if (st.zoom === "fit") st.setZoom(box.scale);
+          }
+        },
+      },
+      { passive: false },
+    );
+  }, [zoomAt, view]);
 
   const drag = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
-  const canPan = !!rect && (rect.w > size.w - PAD || rect.h > size.h - PAD);
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0 && e.button !== 1) return;
-    const box = rectRef.current;
-    if (!box) return;
-    if (canPan) {
+    if ((e.button !== 0 && e.button !== 1) || !rect) return;
+    const st = useStudio.getState();
+    if (pannable) {
       e.currentTarget.setPointerCapture(e.pointerId);
       drag.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
-      if (zoom === "fit") useStudio.getState().setZoom(box.scale);
+      if (zoom === "fit") st.setZoom(rect.scale);
     } else if (compare) {
       const b = e.currentTarget.getBoundingClientRect();
-      useStudio.getState().setSplit((e.clientX - b.left - box.x) / box.w);
+      st.setSplit((e.clientX - b.left - rect.x) / rect.w);
     }
   };
   const onPointerMove = (e: React.PointerEvent) => {
     const d = drag.current;
-    if (!d) return;
-    useStudio.getState().setPan({ x: d.panX + e.clientX - d.x, y: d.panY + e.clientY - d.y });
+    if (d) useStudio.getState().setPan({ x: d.panX + e.clientX - d.x, y: d.panY + e.clientY - d.y });
   };
-  const onPointerUp = () => {
+  const endDrag = () => {
     drag.current = null;
   };
 
-  if (failed) {
+  if (!supported) {
     return (
       <div className="flex h-full items-center justify-center p-8">
-        <p className="max-w-sm text-center text-ink-muted">{failed}</p>
+        <p className="max-w-sm text-center text-ink-muted">
+          Your browser doesn&apos;t support WebGL2, which Halftone Studio needs to render. Try a recent version of Chrome, Edge, Firefox or Safari.
+        </p>
       </div>
     );
   }
+
+  const center = visibleCenter(view);
 
   return (
     <div
       ref={containerRef}
       className="relative h-full w-full overflow-hidden"
-      style={{ cursor: canPan ? (drag.current ? "grabbing" : "grab") : compare ? "ew-resize" : "default" }}
+      style={{ cursor: pannable ? (drag.current ? "grabbing" : "grab") : compare ? "ew-resize" : "default" }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
     >
       {rect && (
         <div
@@ -261,19 +212,17 @@ export function CanvasView() {
         aria-label={image ? `Halftone rendering of ${image.name}` : "Halftone canvas"}
         className="absolute inset-0 h-full w-full"
       />
-      {rect && <CropMarks rect={rect} />}
-      {rect && compare && <CompareHandle rect={rect} split={split} containerHeight={size.h} />}
-      {peek && rect && (
-        <span className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-md bg-ground/85 px-2 py-1 text-2xs text-ink">
-          Original
-        </span>
-      )}
       {rect && (
-        <ZoomPill
-          scale={rect.scale}
-          isFit={zoom === "fit"}
-          onZoom={(s) => setZoomAt(s, size.w / 2, (size.h - PAD_BOTTOM) / 2)}
-        />
+        <>
+          <CropMarks rect={rect} />
+          {compare && <CompareHandle rect={rect} split={split} container={view} />}
+          {peek && (
+            <span className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-md bg-ground/85 px-2 py-1 text-2xs text-ink">
+              Original
+            </span>
+          )}
+          <ZoomPill scale={rect.scale} isFit={zoom === "fit"} onZoom={(s) => zoomAt(s, center.x, center.y)} />
+        </>
       )}
     </div>
   );

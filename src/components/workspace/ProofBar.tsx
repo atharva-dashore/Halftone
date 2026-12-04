@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { HalftoneRenderer } from "@/engine/renderer";
+import { useEffect, useRef } from "react";
 import { useStudio } from "@/state/store";
-import { formatPx, spacingToPx } from "@/state/settings";
+import { formatPx, PATTERN_LABELS, spacingToPx } from "@/state/settings";
+import { pixelRatio } from "@/lib/platform";
+import { useElementSize } from "@/lib/hooks";
+import { useRenderer } from "./useRenderer";
 
 const STEPS = 11;
-const DESKTOP_W = 286;
 const H = 22;
-const PATTERN_NAMES = { circle: "Circle", square: "Square", diamond: "Diamond", line: "Line" } as const;
 
 /**
  * The proof bar: a 0–100% tone wedge rendered by the real shader with the current settings,
@@ -16,8 +16,9 @@ const PATTERN_NAMES = { circle: "Circle", square: "Square", diamond: "Diamond", 
  */
 export function ProofBar() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const rendererRef = useRef<HalftoneRenderer | null>(null);
-  const [width, setWidth] = useState(DESKTOP_W);
+  const { rendererRef } = useRenderer(canvasRef);
+  // The wedge is fixed-width on larger screens and fills the bar on phones.
+  const width = Math.max(60, useElementSize(canvasRef).w);
   const settings = useStudio((s) => s.settings);
   const image = useStudio((s) => s.image);
   const viewScale = useStudio((s) => s.viewScale);
@@ -26,38 +27,15 @@ export function ProofBar() {
   const spacingPx = spacingToPx(settings.spacing, longEdge);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    try {
-      rendererRef.current = new HalftoneRenderer(canvas);
-    } catch {
-      rendererRef.current = null;
-    }
-    return () => {
-      rendererRef.current?.dispose();
-      rendererRef.current = null;
-    };
-  }, []);
-
-  // The wedge is fixed-width on larger screens and fills the bar on phones.
-  useLayoutEffect(() => {
-    const el = canvasRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setWidth(Math.max(60, Math.round(el.clientWidth))));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  useEffect(() => {
     const r = rendererRef.current;
     if (!r) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = pixelRatio();
     r.resize(width, H, dpr);
     // Show dots at the size they appear on the canvas, kept between 3 and 9 CSS px per cell.
     const cssCell = Math.min(9, Math.max(3, spacingPx * (image ? viewScale : 0.3)));
     const scale = (cssCell / spacingPx) * dpr;
     r.draw({ settings, view: { offsetX: 0, offsetY: 0, scale }, wedgeSteps: STEPS, wedgeReferenceLongEdge: longEdge });
-  }, [settings, viewScale, image, spacingPx, longEdge, width]);
+  }, [settings, viewScale, image, spacingPx, longEdge, width, rendererRef]);
 
   return (
     <div className="flex h-11 shrink-0 items-center gap-5 border-t border-hairline bg-panel px-4">
@@ -89,7 +67,7 @@ export function ProofBar() {
       <dl className="ml-auto hidden shrink-0 items-center gap-4 font-mono text-2xs text-ink-muted tabular sm:flex">
         <div className="flex gap-1.5">
           <dt className="sr-only">Pattern</dt>
-          <dd className="text-ink">{PATTERN_NAMES[settings.pattern]}</dd>
+          <dd className="text-ink">{PATTERN_LABELS[settings.pattern]}</dd>
         </div>
         {image && (
           <div className="flex gap-1.5">

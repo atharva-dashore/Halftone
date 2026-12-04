@@ -1,4 +1,4 @@
-import type { ImageRect } from "./CanvasView";
+import type { ImageRect } from "./layout";
 
 const M = 30; // margin the marks occupy outside the image
 const GAP = 8; // space between the image edge and a mark

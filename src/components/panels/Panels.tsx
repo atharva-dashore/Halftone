@@ -8,14 +8,15 @@ import {
   DEFAULT_SETTINGS,
   formatPx,
   LIMITS,
+  PATTERN_LABELS,
+  PATTERNS,
   pxToSpacing,
   settingsEqual,
   spacingPxRange,
   spacingToPx,
-  type Pattern,
-  type Settings,
 } from "@/state/settings";
-import { renderThumbnail } from "@/lib/offscreen";
+import { renderThumbnail, type RenderSource } from "@/lib/offscreen";
+import { pixelRatio } from "@/lib/platform";
 import { referenceSphere } from "@/lib/reference";
 import { ScrubSlider } from "../ui/ScrubSlider";
 import { Segmented } from "../ui/Segmented";
@@ -25,31 +26,58 @@ import { PatternGlyph, SwapIcon } from "../ui/icons";
 import { IconButton } from "../ui/Button";
 import { Tooltip } from "../ui/Tooltip";
 
-const usePreviewCommit = () => {
-  const preview = useStudio((s) => s.preview);
-  const commit = useStudio((s) => s.commit);
-  return { preview, commit };
-};
+const usePreviewCommit = () => ({
+  preview: useStudio((s) => s.preview),
+  commit: useStudio((s) => s.commit),
+});
 
-function useLongEdge() {
-  return useStudio((s) => (s.image ? Math.max(s.image.width, s.image.height) : 1600));
+const useLongEdge = () => useStudio((s) => (s.image ? Math.max(s.image.width, s.image.height) : 1600));
+
+type SliderKey = "dotSize" | "angle" | "brightness" | "contrast";
+
+/** A slider bound to one numeric setting: its range, default and undo behaviour come from settings.ts. */
+function SettingSlider({ k, label, format, unit }: { k: SliderKey; label: string; format: (v: number) => string; unit?: string }) {
+  const value = useStudio((s) => s.settings[k]);
+  const { preview, commit } = usePreviewCommit();
+  return (
+    <ScrubSlider
+      label={label}
+      value={value}
+      {...LIMITS[k]}
+      defaultValue={DEFAULT_SETTINGS[k]}
+      format={format}
+      unit={unit}
+      onPreview={(v) => preview({ [k]: v })}
+      onCommit={commit}
+    />
+  );
 }
+
+/** A toggle bound to one boolean setting. */
+function SettingSwitch({ k, label, description }: { k: "grayscale" | "invert"; label: string; description: (on: boolean) => string }) {
+  const checked = useStudio((s) => s.settings[k]);
+  const apply = useStudio((s) => s.apply);
+  return <SwitchRow label={label} description={description(checked)} checked={checked} onChange={(v) => apply({ [k]: v })} />;
+}
+
+const round = (v: number) => `${Math.round(v)}`;
+const percent = (v: number) => `${Math.round(v * 100)}`;
+const signed = (v: number) => (v > 0 ? `+${Math.round(v)}` : round(v));
 
 /* ---------------------------------------------------------------------------------- */
 
+/** Thumbnails of every preset on the current photo (or a reference sphere before one is open). */
 function usePresetThumbnails() {
   const image = useStudio((s) => s.image);
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let cancelled = false;
-    const source = image
+    const sphere = image ? null : referenceSphere();
+    const source: RenderSource = image
       ? { image: image.bitmap, width: image.width, height: image.height }
-      : (() => {
-          const c = referenceSphere();
-          return { image: c, width: c.width, height: c.height };
-        })();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      : { image: sphere!, width: sphere!.width, height: sphere!.height };
+    const dpr = pixelRatio();
     (async () => {
       for (const p of PRESETS) {
         try {
@@ -82,23 +110,14 @@ export function PresetsPanel() {
       {PRESETS.map((p) => {
         const active = settingsEqual(settings, presetSettings(p));
         return (
-          <button
-            key={p.id}
-            type="button"
-            aria-pressed={active}
-            onClick={() => applyPreset(p)}
-            className="group pressable flex flex-col gap-1.5 text-left"
-          >
+          <button key={p.id} type="button" aria-pressed={active} onClick={() => applyPreset(p)} className="group pressable flex flex-col gap-1.5 text-left">
             <span
               className={clsx(
                 "relative block aspect-square overflow-hidden rounded-md bg-well transition-shadow duration-150",
                 active ? "ring-2 ring-amber ring-offset-2 ring-offset-panel" : "ring-1 ring-hairline group-hover:ring-ink-faint",
               )}
             >
-              {thumbs[p.id] && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={thumbs[p.id]} alt="" className="absolute inset-0 h-full w-full" />
-              )}
+              {thumbs[p.id] && <img src={thumbs[p.id]} alt="" className="absolute inset-0 h-full w-full" />}
             </span>
             <span className={clsx("truncate text-2xs transition-colors duration-150", active ? "text-ink" : "text-ink-muted group-hover:text-ink")}>
               {p.name}
@@ -112,125 +131,67 @@ export function PresetsPanel() {
 
 /* ---------------------------------------------------------------------------------- */
 
-const PATTERN_OPTIONS: { value: Pattern; label: string }[] = [
-  { value: "circle", label: "Circle" },
-  { value: "square", label: "Square" },
-  { value: "diamond", label: "Diamond" },
-  { value: "line", label: "Line" },
-];
+const PATTERN_OPTIONS = PATTERNS.map((value) => ({
+  value,
+  label: PATTERN_LABELS[value],
+  content: (
+    <span className="flex flex-col items-center gap-1">
+      <PatternGlyph pattern={value} size={22} />
+      <span className="text-2xs leading-none">{PATTERN_LABELS[value]}</span>
+    </span>
+  ),
+}));
 
 export function PatternPanel() {
   const pattern = useStudio((s) => s.settings.pattern);
   const apply = useStudio((s) => s.apply);
-  return (
-    <Segmented
-      label="Dot pattern"
-      value={pattern}
-      onChange={(v) => apply({ pattern: v })}
-      itemClassName="h-14"
-      options={PATTERN_OPTIONS.map((o) => ({
-        ...o,
-        content: (
-          <span className="flex flex-col items-center gap-1">
-            <PatternGlyph pattern={o.value} size={22} />
-            <span className="text-2xs leading-none">{o.label}</span>
-          </span>
-        ),
-      }))}
-    />
-  );
+  return <Segmented label="Dot pattern" value={pattern} onChange={(v) => apply({ pattern: v })} itemClassName="h-14" options={PATTERN_OPTIONS} />;
 }
 
 /* ---------------------------------------------------------------------------------- */
 
-export function ScreenPanel() {
-  const s = useStudio((st) => st.settings);
+/** Spacing is stored relative to the photo's long edge but edited in the photo's own pixels. */
+function SpacingSlider() {
+  const spacing = useStudio((s) => s.settings.spacing);
   const { preview, commit } = usePreviewCommit();
   const longEdge = useLongEdge();
   const range = spacingPxRange(longEdge);
-  const spacingPx = spacingToPx(s.spacing, longEdge);
-  const pxStep = range.max - range.min > 60 ? 1 : 0.5;
+  return (
+    <ScrubSlider
+      label="Spacing"
+      value={Math.min(range.max, Math.max(range.min, spacingToPx(spacing, longEdge)))}
+      min={range.min}
+      max={range.max}
+      step={range.max - range.min > 60 ? 1 : 0.5}
+      defaultValue={spacingToPx(DEFAULT_SETTINGS.spacing, longEdge)}
+      format={formatPx}
+      unit="px"
+      onPreview={(v) => preview({ spacing: pxToSpacing(v, longEdge) })}
+      onCommit={commit}
+    />
+  );
+}
 
+export function ScreenPanel() {
   return (
     <div className="flex flex-col gap-3">
-      <ScrubSlider
-        label="Dot size"
-        value={s.dotSize}
-        {...LIMITS.dotSize}
-        defaultValue={DEFAULT_SETTINGS.dotSize}
-        format={(v) => `${Math.round(v * 100)}`}
-        unit="%"
-        onPreview={(v) => preview({ dotSize: v })}
-        onCommit={commit}
-      />
-      <ScrubSlider
-        label="Spacing"
-        value={Math.min(range.max, Math.max(range.min, spacingPx))}
-        min={range.min}
-        max={range.max}
-        step={pxStep}
-        defaultValue={spacingToPx(DEFAULT_SETTINGS.spacing, longEdge)}
-        format={formatPx}
-        unit="px"
-        onPreview={(v) => preview({ spacing: pxToSpacing(v, longEdge) })}
-        onCommit={commit}
-      />
-      <ScrubSlider
-        label="Angle"
-        value={s.angle}
-        {...LIMITS.angle}
-        defaultValue={DEFAULT_SETTINGS.angle}
-        format={(v) => `${Math.round(v)}`}
-        unit="°"
-        onPreview={(v) => preview({ angle: v })}
-        onCommit={commit}
-      />
+      <SettingSlider k="dotSize" label="Dot size" format={percent} unit="%" />
+      <SpacingSlider />
+      <SettingSlider k="angle" label="Angle" format={round} unit="°" />
     </div>
   );
 }
 
 /* ---------------------------------------------------------------------------------- */
 
-const signed = (v: number) => (v > 0 ? `+${Math.round(v)}` : `${Math.round(v)}`);
-
 export function TonePanel() {
-  const s = useStudio((st) => st.settings);
-  const { preview, commit } = usePreviewCommit();
-  const apply = useStudio((st) => st.apply);
-
   return (
     <div className="flex flex-col gap-3">
-      <ScrubSlider
-        label="Brightness"
-        value={s.brightness}
-        {...LIMITS.brightness}
-        defaultValue={0}
-        format={signed}
-        onPreview={(v) => preview({ brightness: v })}
-        onCommit={commit}
-      />
-      <ScrubSlider
-        label="Contrast"
-        value={s.contrast}
-        {...LIMITS.contrast}
-        defaultValue={0}
-        format={signed}
-        onPreview={(v) => preview({ contrast: v })}
-        onCommit={commit}
-      />
+      <SettingSlider k="brightness" label="Brightness" format={signed} />
+      <SettingSlider k="contrast" label="Contrast" format={signed} />
       <div className="flex flex-col gap-1 pt-1">
-        <SwitchRow
-          label="Grayscale"
-          description={s.grayscale ? "Dots print in the ink colour." : "Dots keep the photo's colour."}
-          checked={s.grayscale}
-          onChange={(v) => apply({ grayscale: v })}
-        />
-        <SwitchRow
-          label="Invert"
-          description="Dots grow in the highlights instead of the shadows."
-          checked={s.invert}
-          onChange={(v) => apply({ invert: v })}
-        />
+        <SettingSwitch k="grayscale" label="Grayscale" description={(on) => (on ? "Dots print in the ink colour." : "Dots keep the photo's colour.")} />
+        <SettingSwitch k="invert" label="Invert" description={() => "Dots grow in the highlights instead of the shadows."} />
       </div>
     </div>
   );
@@ -263,7 +224,7 @@ export function InkPanel() {
           <ColorField label="Paper" value={bg} onPreview={(v) => preview({ bg: v })} onCommit={commit} />
         </div>
         <Tooltip label="Swap ink and paper" side="left">
-          <IconButton label="Swap ink and paper" onClick={() => apply({ fg: bg, bg: fg } satisfies Partial<Settings>)}>
+          <IconButton label="Swap ink and paper" onClick={() => apply({ fg: bg, bg: fg })}>
             <SwapIcon />
           </IconButton>
         </Tooltip>
@@ -293,3 +254,16 @@ export function InkPanel() {
     </div>
   );
 }
+
+/* ---------------------------------------------------------------------------------- */
+
+/** Every control group, in order. The desktop sidebar and the phone sheet both render from this. */
+export const PANELS = [
+  { id: "presets", title: "Presets", Panel: PresetsPanel },
+  { id: "pattern", title: "Pattern", Panel: PatternPanel },
+  { id: "screen", title: "Screen", Panel: ScreenPanel },
+  { id: "tone", title: "Tone", Panel: TonePanel },
+  { id: "ink", title: "Ink", Panel: InkPanel },
+] as const;
+
+export type PanelId = (typeof PANELS)[number]["id"];

@@ -1,5 +1,7 @@
-import { HalftoneRenderer } from "@/engine/renderer";
+import { HalftoneRenderer, type RenderSource } from "@/engine/renderer";
 import { spacingToPx, type Settings } from "@/state/settings";
+
+export type { RenderSource };
 
 /**
  * A second renderer on a detached canvas, used for exports and thumbnails so the
@@ -9,22 +11,14 @@ let instance: HalftoneRenderer | null = null;
 let currentSource: TexImageSource | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 
-function get(): HalftoneRenderer {
-  if (!instance) instance = new HalftoneRenderer(document.createElement("canvas"));
-  return instance;
-}
-
-export function withOffscreen<T>(
-  source: { image: TexImageSource; width: number; height: number },
-  job: (r: HalftoneRenderer) => Promise<T>,
-): Promise<T> {
+export function withOffscreen<T>(source: RenderSource, job: (r: HalftoneRenderer) => Promise<T>): Promise<T> {
   const run = async () => {
-    const r = get();
+    instance ??= new HalftoneRenderer(document.createElement("canvas"));
     if (currentSource !== source.image) {
-      r.setSource(source.image, source.width, source.height);
+      instance.setSource(source.image, source.width, source.height);
       currentSource = source.image;
     }
-    return job(r);
+    return job(instance);
   };
   const next = queue.then(run, run);
   queue = next.catch(() => undefined);
@@ -41,7 +35,7 @@ export function releaseOffscreenSource(image: TexImageSource) {
  * `referenceSpacing` lands on `cellPx` pixels, so thumbnails show real dot character.
  */
 export function renderThumbnail(
-  source: { image: TexImageSource; width: number; height: number },
+  source: RenderSource,
   settings: Settings,
   size: number,
   opts: { cellPx: number; referenceSpacing: number },
@@ -50,11 +44,9 @@ export function renderThumbnail(
     const longEdge = Math.max(source.width, source.height);
     const minScale = size / Math.min(source.width, source.height);
     const scale = Math.max(minScale, opts.cellPx / spacingToPx(opts.referenceSpacing, longEdge));
-    const fullW = source.width * scale;
-    const fullH = source.height * scale;
     const canvas = await r.renderToCanvas(settings, scale, undefined, {
-      x: Math.round((fullW - size) / 2),
-      y: Math.round((fullH - size) * 0.4),
+      x: Math.round((source.width * scale - size) / 2),
+      y: Math.round((source.height * scale - size) * 0.4),
       width: size,
       height: size,
     });
@@ -63,14 +55,9 @@ export function renderThumbnail(
 }
 
 /** The whole artwork scaled to fit `maxSide`. */
-export function renderFit(
-  source: { image: TexImageSource; width: number; height: number },
-  settings: Settings,
-  maxSide: number,
-): Promise<string> {
+export function renderFit(source: RenderSource, settings: Settings, maxSide: number): Promise<string> {
   return withOffscreen(source, async (r) => {
-    const scale = maxSide / Math.max(source.width, source.height);
-    const canvas = await r.renderToCanvas(settings, scale);
+    const canvas = await r.renderToCanvas(settings, maxSide / Math.max(source.width, source.height));
     return canvas.toDataURL("image/png");
   });
 }

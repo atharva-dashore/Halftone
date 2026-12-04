@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useStudio } from "@/state/store";
 import { ACCEPT_ATTR } from "@/lib/load-image";
 import { openFile, openFilePicker, registerFileInput } from "@/lib/actions";
-import { isTyping } from "@/lib/platform";
+import { isTyping, listen } from "@/lib/platform";
+import { stepZoom } from "@/lib/zoom";
 import { Header } from "./Header";
 import { Sidebar } from "./Sidebar";
 import { MobileSheet } from "./MobileSheet";
@@ -12,6 +13,7 @@ import { Workspace } from "./workspace/Workspace";
 import { ExportDialog } from "./ExportDialog";
 import { Notice } from "./Notice";
 import { TooltipProvider } from "./ui/Tooltip";
+import { Corners } from "./ui/Corners";
 
 function useShortcuts() {
   useEffect(() => {
@@ -44,10 +46,7 @@ function useShortcuts() {
       } else if (key === "c" && st.image) {
         st.setCompare(!st.compare);
       } else if ((key === "=" || key === "+" || key === "-") && st.image) {
-        const steps = [0.05, 0.1, 0.17, 0.25, 0.33, 0.5, 0.67, 1, 1.5, 2, 3, 4, 6, 8];
-        const s = st.viewScale;
-        const next = key === "-" ? [...steps].reverse().find((v) => v < s * 0.99) : steps.find((v) => v > s * 1.01);
-        if (next) st.setZoom(next);
+        st.setZoom(stepZoom(st.viewScale, key === "-" ? -1 : 1));
       } else if (key === "0" && st.image) {
         st.setZoom("fit");
       } else if (key === "1" && st.image) {
@@ -55,18 +54,12 @@ function useShortcuts() {
         st.setPan({ x: 0, y: 0 });
       }
     };
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key === "\\") useStudio.getState().setPeek(false);
-    };
-    const onBlur = () => useStudio.getState().setPeek(false);
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
-    window.addEventListener("blur", onBlur);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("blur", onBlur);
-    };
+    const endPeek = () => useStudio.getState().setPeek(false);
+    return listen(window, {
+      keydown: onKeyDown,
+      keyup: (e) => e.key === "\\" && endPeek(),
+      blur: endPeek,
+    });
   }, []);
 }
 
@@ -106,18 +99,7 @@ function usePasteAndDrop() {
       const file = e.dataTransfer?.files[0];
       if (file) void openFile(file);
     };
-    window.addEventListener("paste", onPaste);
-    window.addEventListener("dragenter", onEnter);
-    window.addEventListener("dragover", onOver);
-    window.addEventListener("dragleave", onLeave);
-    window.addEventListener("drop", onDrop);
-    return () => {
-      window.removeEventListener("paste", onPaste);
-      window.removeEventListener("dragenter", onEnter);
-      window.removeEventListener("dragover", onOver);
-      window.removeEventListener("dragleave", onLeave);
-      window.removeEventListener("drop", onDrop);
-    };
+    return listen(window, { paste: onPaste, dragenter: onEnter, dragover: onOver, dragleave: onLeave, drop: onDrop });
   }, []);
 
   return dragging;
@@ -156,10 +138,7 @@ export default function Editor() {
       {dragging && (
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-ground/80 backdrop-blur-[2px] transition-opacity duration-150 starting:opacity-0">
           <div className="relative px-16 py-12 text-center">
-            <span className="absolute top-0 left-0 size-5 border-t border-l border-amber" />
-            <span className="absolute top-0 right-0 size-5 border-t border-r border-amber" />
-            <span className="absolute bottom-0 left-0 size-5 border-b border-l border-amber" />
-            <span className="absolute right-0 bottom-0 size-5 border-r border-b border-amber" />
+            <Corners inset="0" className="border-amber" />
             <p className="text-[17px] font-medium">{hasImage ? "Drop to replace the image" : "Drop to open"}</p>
             <p className="mt-1 text-ink-muted">PNG, JPG or WebP</p>
           </div>

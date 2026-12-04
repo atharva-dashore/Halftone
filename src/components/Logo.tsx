@@ -1,19 +1,15 @@
 "use client";
 
 import { useId } from "react";
+import { LOGO_DOTS } from "@/lib/brand";
 
 /** 5x5 dot grid that grades from solid to fine along the diagonal: a halftone in miniature. */
 export function LogoMark({ size = 20 }: { size?: number }) {
-  const dots = [];
-  for (let j = 0; j < 5; j++) {
-    for (let i = 0; i < 5; i++) {
-      const t = (i + j) / 8;
-      dots.push(<circle key={`${i}-${j}`} cx={2 + i * 4} cy={2 + j * 4} r={1.95 - t * 1.6} />);
-    }
-  }
   return (
     <svg width={size} height={size} viewBox="0 0 20 20" fill="var(--color-amber)" aria-hidden="true">
-      {dots}
+      {LOGO_DOTS.map((d) => (
+        <circle key={`${d.cx}-${d.cy}`} {...d} />
+      ))}
     </svg>
   );
 }

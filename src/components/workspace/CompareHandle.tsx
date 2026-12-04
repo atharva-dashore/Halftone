@@ -2,15 +2,16 @@
 
 import { useRef } from "react";
 import { useStudio } from "@/state/store";
-import type { ImageRect } from "./CanvasView";
+import type { ImageRect, Viewport } from "./layout";
 
 /** The before/after wipe: an amber rule with a grip, draggable and keyboard operable. */
-export function CompareHandle({ rect, split, containerHeight }: { rect: ImageRect; split: number; containerHeight: number }) {
+export function CompareHandle({ rect, split, container }: { rect: ImageRect; split: number; container: Viewport }) {
   const setSplit = useStudio((s) => s.setSplit);
   const dragging = useRef(false);
   const x = rect.x + split * rect.w;
   const top = Math.max(0, rect.y);
-  const bottom = Math.min(containerHeight, rect.y + rect.h);
+  const bottom = Math.min(container.h - container.coveredBottom, rect.y + rect.h);
+  const labelClass = "pointer-events-none absolute rounded-sm bg-ground/85 px-1.5 py-0.5 text-2xs text-ink";
   const mid = (top + bottom) / 2;
 
   const move = (e: React.PointerEvent) => {
@@ -27,16 +28,10 @@ export function CompareHandle({ rect, split, containerHeight }: { rect: ImageRec
         className="pointer-events-none absolute w-px bg-amber"
         style={{ left: x, top, height: bottom - top }}
       />
-      <span
-        className="pointer-events-none absolute rounded-sm bg-ground/85 px-1.5 py-0.5 text-2xs text-ink"
-        style={{ left: Math.max(rect.x, 0) + 10, top: top + 10 }}
-      >
+      <span className={labelClass} style={{ left: Math.max(rect.x, 0) + 10, top: top + 10 }}>
         Original
       </span>
-      <span
-        className="pointer-events-none absolute rounded-sm bg-ground/85 px-1.5 py-0.5 text-2xs text-ink"
-        style={{ right: `calc(100% - ${Math.min(rect.x + rect.w, 99999)}px + 10px)`, top: top + 10 }}
-      >
+      <span className={labelClass} style={{ right: Math.max(0, container.w - rect.x - rect.w) + 10, top: top + 10 }}>
         Halftone
       </span>
       <div

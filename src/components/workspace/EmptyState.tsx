@@ -11,6 +11,7 @@ import { isMac } from "@/lib/platform";
 import { DottedWordmark } from "../Logo";
 import { Button } from "../ui/Button";
 import { UploadIcon } from "../ui/icons";
+import { Corners } from "../ui/Corners";
 
 /** Bolder screen for the sample thumbnails so the dots read at contact-sheet size. */
 const THUMB_SETTINGS = { ...DEFAULT_SETTINGS, spacing: 0.016 };
@@ -23,8 +24,8 @@ function useSampleThumbnails() {
     for (const s of SAMPLES) {
       (async () => {
         try {
-          const res = await fetch(s.file);
-          const bmp = await createImageBitmap(await res.blob(), { resizeWidth: 640, resizeQuality: "high" });
+          const res = await fetch(s.thumb);
+          const bmp = await createImageBitmap(await res.blob());
           const url = await renderFit({ image: bmp, width: bmp.width, height: bmp.height }, THUMB_SETTINGS, 400);
           bmp.close();
           if (!cancelled) setThumbs((t) => ({ ...t, [s.id]: url }));
@@ -50,9 +51,8 @@ function SampleCard({ sample, halftone }: { sample: Sample; halftone?: string })
     >
       <span className="relative block aspect-[4/3] overflow-hidden rounded-md bg-raised ring-1 ring-hairline transition-shadow duration-150 group-hover:ring-ink-faint">
         {/* The original sits underneath and shows on hover; if the halftone failed (""), it shows outright. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={sample.file}
+          src={sample.thumb}
           alt=""
           loading="lazy"
           className={clsx(
@@ -61,7 +61,6 @@ function SampleCard({ sample, halftone }: { sample: Sample; halftone?: string })
           )}
         />
         {halftone && (
-          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={halftone}
             alt=""
@@ -117,18 +116,5 @@ export function EmptyState() {
         </div>
       </div>
     </div>
-  );
-}
-
-/** Trim marks around the drop zone, echoing the canvas. */
-function Corners() {
-  const c = "absolute size-4 border-mark";
-  return (
-    <span aria-hidden="true" className="pointer-events-none">
-      <span className={`${c} -top-2.5 -left-2.5 border-t border-l`} />
-      <span className={`${c} -top-2.5 -right-2.5 border-t border-r`} />
-      <span className={`${c} -bottom-2.5 -left-2.5 border-b border-l`} />
-      <span className={`${c} -right-2.5 -bottom-2.5 border-r border-b`} />
-    </span>
   );
 }

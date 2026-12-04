@@ -25,7 +25,8 @@ type Uniforms = Record<
   WebGLUniformLocation | null
 >;
 
-type Source = { image: TexImageSource; width: number; height: number };
+/** An image to halftone, with its size in image px (some TexImageSources don't report one). */
+export type RenderSource = { image: TexImageSource; width: number; height: number };
 
 const TILE = 2048;
 
@@ -40,7 +41,7 @@ export class HalftoneRenderer {
   private uniforms!: Uniforms;
   private vao!: WebGLVertexArrayObject;
   private texture: WebGLTexture | null = null;
-  private source: Source | null = null;
+  private source: RenderSource | null = null;
   private texPerPx = 1;
   private lost = false;
   private lastParams: DrawParams | null = null;
@@ -128,7 +129,7 @@ export class HalftoneRenderer {
     if (!this.lost) this.upload(this.source);
   }
 
-  private upload({ image, width, height }: Source) {
+  private upload({ image, width, height }: RenderSource) {
     const gl = this.gl;
     let pixels: TexImageSource = image;
     let texW = width;

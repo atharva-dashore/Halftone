@@ -23,6 +23,9 @@ export const PRESETS: readonly Preset[] = [
   },
 ];
 
+// Settings are treated as immutable, so each preset's full look is built once and shared.
+const LOOKS = new Map(PRESETS.map((p) => [p.id, { ...DEFAULT_SETTINGS, ...p.settings }]));
+
 export function presetSettings(preset: Preset): Settings {
-  return { ...DEFAULT_SETTINGS, ...preset.settings };
+  return LOOKS.get(preset.id) ?? { ...DEFAULT_SETTINGS, ...preset.settings };
 }

@@ -6,7 +6,7 @@ import { Logo } from "./Logo";
 import { Button, IconButton } from "./ui/Button";
 import { Tooltip } from "./ui/Tooltip";
 import { CloseIcon, CompareIcon, DownloadIcon, ImageIcon, RedoIcon, UndoIcon, UploadIcon } from "./ui/icons";
-import { isMac } from "@/lib/platform";
+import { isMac, modKey } from "@/lib/platform";
 
 export function Header() {
   const image = useStudio((s) => s.image);
@@ -14,7 +14,7 @@ export function Header() {
   const canRedo = useStudio((s) => s.future.length > 0);
   const compare = useStudio((s) => s.compare);
   const { undo, redo, setCompare, setExportOpen } = useStudio.getState();
-  const mod = isMac() ? "⌘" : "Ctrl+";
+  const mod = modKey();
 
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b border-hairline bg-panel pr-2 pl-3 sm:gap-3 sm:pl-4">
@@ -31,12 +31,12 @@ export function Header() {
               {image.width} × {image.height}
             </span>
             <Tooltip label="Replace image" shortcut={`${mod}O`}>
-              <IconButton label="Replace image" onClick={openFilePicker} className="size-7 sm:ml-1">
+              <IconButton label="Replace image" size="sm" onClick={openFilePicker} className="sm:ml-1">
                 <UploadIcon size={14} />
               </IconButton>
             </Tooltip>
             <Tooltip label="Remove image">
-              <IconButton label="Remove image" onClick={removeImage} className="size-7">
+              <IconButton label="Remove image" size="sm" onClick={removeImage}>
                 <CloseIcon size={14} />
               </IconButton>
             </Tooltip>

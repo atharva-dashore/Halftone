@@ -1,6 +1,13 @@
 export const PATTERNS = ["circle", "square", "diamond", "line"] as const;
 export type Pattern = (typeof PATTERNS)[number];
 
+export const PATTERN_LABELS: Record<Pattern, string> = {
+  circle: "Circle",
+  square: "Square",
+  diamond: "Diamond",
+  line: "Line",
+};
+
 /**
  * Every visual parameter of the artwork. One plain object, so presets, undo snapshots
  * and persistence are all just copies of it.

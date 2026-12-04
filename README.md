@@ -32,7 +32,23 @@ npm run dev        # http://localhost:3000
 npm test           # unit tests (Vitest)
 npm run typecheck
 npm run build      # static site in ./out
+npm start          # serve ./out with the production headers from vercel.json
+npm run check      # typecheck + tests + build, run before pushing
 ```
+
+Requires Node 20.9 or newer.
+
+## Deploying
+
+The app is a static export (`output: "export"`), so any static host works. On Vercel:
+
+1. Import the GitHub repository. The framework preset (Next.js) and build command are detected automatically.
+2. Optional: set `NEXT_PUBLIC_SITE_URL` (for example `https://halftone.example.com`) if you use a custom domain. Without it, link previews, the canonical URL and the sitemap use Vercel's production domain.
+3. Deploy.
+
+`vercel.json` adds security headers (a strict Content-Security-Policy; nothing is loaded from other origins), caching for the sample photos, and the right content type for the generated preview images.
+
+Link previews (Open Graph and Twitter cards), the Apple touch icon, the web manifest, `robots.txt` and `sitemap.xml` are generated at build time from `src/app`. The preview image is drawn in `src/app/opengraph-image.tsx`.
 
 ## Keyboard shortcuts
 
@@ -50,7 +66,3 @@ Slider labels can be dragged to scrub (hold Shift for fine control). Click a val
 ## Credits
 
 Sample photos from Unsplash. See `public/samples/CREDITS.md`.
-
-# Halftone
-An app that converts pictures into haltone images
-

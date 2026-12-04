@@ -3,13 +3,12 @@
 import { useStudio } from "@/state/store";
 import { Tooltip } from "../ui/Tooltip";
 import { MinusIcon, PlusIcon } from "../ui/icons";
+import { stepZoom } from "@/lib/zoom";
 
-const STEPS = [0.05, 0.1, 0.17, 0.25, 0.33, 0.5, 0.67, 1, 1.5, 2, 3, 4, 6, 8];
+const stepClass = "pressable flex size-7 items-center justify-center rounded-md text-ink-muted hover:bg-raised hover:text-ink";
 
 export function ZoomPill({ scale, isFit, onZoom }: { scale: number; isFit: boolean; onZoom: (s: number) => void }) {
   const setZoom = useStudio((s) => s.setZoom);
-  const zoomIn = () => onZoom(STEPS.find((s) => s > scale * 1.01) ?? scale);
-  const zoomOut = () => onZoom([...STEPS].reverse().find((s) => s < scale * 0.99) ?? scale);
   const pct = Math.round(scale * 100);
 
   return (
@@ -18,7 +17,7 @@ export function ZoomPill({ scale, isFit, onZoom }: { scale: number; isFit: boole
       onPointerDown={(e) => e.stopPropagation()}
     >
       <Tooltip label="Zoom out" shortcut="−" side="top">
-        <button type="button" aria-label="Zoom out" onClick={zoomOut} className="pressable flex size-7 items-center justify-center rounded-md text-ink-muted hover:bg-raised hover:text-ink">
+        <button type="button" aria-label="Zoom out" onClick={() => onZoom(stepZoom(scale, -1))} className={stepClass}>
           <MinusIcon size={14} />
         </button>
       </Tooltip>
@@ -32,7 +31,7 @@ export function ZoomPill({ scale, isFit, onZoom }: { scale: number; isFit: boole
         </button>
       </Tooltip>
       <Tooltip label="Zoom in" shortcut="+" side="top">
-        <button type="button" aria-label="Zoom in" onClick={zoomIn} className="pressable flex size-7 items-center justify-center rounded-md text-ink-muted hover:bg-raised hover:text-ink">
+        <button type="button" aria-label="Zoom in" onClick={() => onZoom(stepZoom(scale, 1))} className={stepClass}>
           <PlusIcon size={14} />
         </button>
       </Tooltip>

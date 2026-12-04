@@ -2,44 +2,25 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { clsx } from "clsx";
-import { InkPanel, PatternPanel, PresetsPanel, ScreenPanel, TonePanel } from "./panels/Panels";
-import { ResetButton } from "./Sidebar";
+import { PANELS, type PanelId } from "./panels/Panels";
+import { ResetButton } from "./ResetButton";
 import { useStudio } from "@/state/store";
-
-const TABS = [
-  { id: "presets", label: "Presets", panel: PresetsPanel },
-  { id: "pattern", label: "Pattern", panel: PatternPanel },
-  { id: "screen", label: "Screen", panel: ScreenPanel },
-  { id: "tone", label: "Tone", panel: TonePanel },
-  { id: "ink", label: "Ink", panel: InkPanel },
-] as const;
-
-type TabId = (typeof TABS)[number]["id"];
+import { useElementSize } from "@/lib/hooks";
 
 /**
  * Controls on small screens: a bottom sheet with two snap points (tabs only, or open).
  * The grip follows the finger, and a quick flick is enough to open or close it.
  */
 export function MobileSheet() {
-  const [tab, setTab] = useState<TabId>("presets");
+  const [tab, setTab] = useState<PanelId>("presets");
   // Starts collapsed so the canvas, proof bar and samples stay visible; a tab tap opens it.
   const [open, setOpen] = useState(false);
   const [dragY, setDragY] = useState<number | null>(null);
-  const [bodyH, setBodyH] = useState(320);
   const start = useRef<{ y: number; t: number } | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-
   const sheetRef = useRef<HTMLDivElement>(null);
+  const bodyH = useElementSize(bodyRef).h || 320;
   const setSheetCover = useStudio((s) => s.setSheetCover);
-
-  useLayoutEffect(() => {
-    const el = bodyRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setBodyH(el.offsetHeight));
-    ro.observe(el);
-    setBodyH(el.offsetHeight);
-    return () => ro.disconnect();
-  }, []);
 
   // Tell the canvas how much of the screen the open sheet covers, so the artwork refits above it.
   useLayoutEffect(() => {
@@ -53,7 +34,7 @@ export function MobileSheet() {
     };
   }, [open, bodyH, setSheetCover]);
 
-  const Panel = TABS.find((t) => t.id === tab)!.panel;
+  const { Panel } = PANELS.find((p) => p.id === tab)!;
 
   const onDown = (e: React.PointerEvent) => {
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -63,10 +44,9 @@ export function MobileSheet() {
   const onMove = (e: React.PointerEvent) => {
     if (!start.current) return;
     const dy = e.clientY - start.current.y;
-    const h = bodyRef.current?.offsetHeight ?? 240;
     // Follow the finger inside the travel range; resist beyond it.
-    const lo = open ? 0 : -h;
-    const hi = open ? h : 0;
+    const lo = open ? 0 : -bodyH;
+    const hi = open ? bodyH : 0;
     const clamped = dy < lo ? lo + (dy - lo) * 0.2 : dy > hi ? hi + (dy - hi) * 0.2 : dy;
     setDragY(clamped);
   };
@@ -74,10 +54,9 @@ export function MobileSheet() {
     if (!start.current) return;
     const dy = e.clientY - start.current.y;
     const v = dy / Math.max(1, performance.now() - start.current.t);
-    const h = bodyRef.current?.offsetHeight ?? 240;
     if (Math.abs(dy) < 4) setOpen((o) => !o);
-    else if (open && (dy > h * 0.35 || v > 0.4)) setOpen(false);
-    else if (!open && (dy < -h * 0.35 || v < -0.4)) setOpen(true);
+    else if (open && (dy > bodyH * 0.35 || v > 0.4)) setOpen(false);
+    else if (!open && (dy < -bodyH * 0.35 || v < -0.4)) setOpen(true);
     start.current = null;
     setDragY(null);
   };
@@ -109,28 +88,27 @@ export function MobileSheet() {
         >
           <span className="h-1 w-9 rounded-full bg-hairline-strong" />
         </div>
-        <div role="tablist" aria-label="Controls" className="flex gap-1 overflow-x-auto px-3 pb-2">
-          {TABS.map((t) => (
+        <div role="tablist" aria-label="Controls" className="flex gap-0.5 px-3 pb-2">
+          {PANELS.map((p) => (
             <button
-              key={t.id}
+              key={p.id}
+              id={`tab-${p.id}`}
               role="tab"
               type="button"
-              aria-selected={tab === t.id}
+              aria-selected={tab === p.id}
+              aria-controls="sheet-panel"
               onClick={() => {
-                setTab(t.id);
+                setTab(p.id);
                 setOpen(true);
               }}
-              className={clsx(
-                "pressable h-11 shrink-0 rounded-md px-3 text-xs",
-                tab === t.id ? "bg-raised text-ink" : "text-ink-muted",
-              )}
+              className={clsx("pressable h-11 min-w-0 flex-1 rounded-md px-1 text-xs whitespace-nowrap", tab === p.id ? "bg-raised text-ink" : "text-ink-muted")}
             >
-              {t.label}
+              {p.title}
             </button>
           ))}
-          <ResetButton compact className="ml-auto size-11 shrink-0" />
+          <ResetButton compact />
         </div>
-        <div ref={bodyRef} role="tabpanel" className="h-[min(42dvh,320px)] overflow-y-auto border-t border-hairline px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div ref={bodyRef} id="sheet-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="h-[min(42dvh,320px)] overflow-y-auto border-t border-hairline px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <Panel />
         </div>
       </div>

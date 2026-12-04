@@ -20,7 +20,8 @@ next-env.d.ts
 Thumbs.db
 .vscode/
 
-# impeccable runtime folders (briefs and config stay committed)
-.impeccable/questions/
-.impeccable/mocks/
-.impeccable/review/
+# local tooling, not part of the app
+.impeccable/
+AGENTS.md
+DESIGN.md
+PRODUCT.md
